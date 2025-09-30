@@ -247,43 +247,6 @@
 
 // #drawtab-raw((signature:(4,4,1), bpm:120), (notearray: (len:1/8, notes:(1, ("openhat", 5)))), (notearray:(len:1/16, notes:(4))), (notearray:(len:1/16, notes:(3))))
 
-#let drumtab(bpm:120, length:1cm, ..args) = {
-  args = args.pos()
-
-  canvas(length:length, {
-    import draw: *
-
-    let space = 1
-    let vspace = 0.25
-    let thick = 0.5pt
-    stroke(thick)
-
-    let (x,y) = (0,0)
-
-    line((0,y), (rel:(0,4 * vspace)), stroke:thick*2)
-    group({
-      translate((space * 0.45,y + vspace * 2))
-      rect((-0.15,-vspace), (rel:(0.1,vspace * 2)), fill:black)
-      rect((0.15,-vspace), (rel:(-0.1,vspace * 2)), fill:black)
-    })
-    x += space
-
-    let drawsignature(signature) = {
-      content((x,y + vspace * 2), text(length * 0.8, weight:"bold")[#signature.at(0)], anchor:"south")
-      content((x,y), text(length * 0.8, weight:"bold")[#signature.at(1)], anchor:"south")
-    }
-
-    for i in range(5) {
-      line((0,y + vspace * i), (rel:(5,0)))
-    }
-
-    for (signature, tab) in args.chunks(2) {
-      drawsignature(signature)
-      x += space
-      line((x,y), (rel:(0,4*vspace)))
-    }
-  })
-}
 
 
 /*
@@ -301,8 +264,9 @@
 */
 
 
-#let rendernotes(length:1cm, space:1, vspace:0.25, ..tab) = {
+#let rendernotes(length:1cm, space:1, vspace:0.25, width:16cm, ..tab) = {
   tab = tab.pos()
+  width = width/length
 
   let (x,y) = (space/2,0)
   let start = (0,0)
@@ -334,20 +298,40 @@
           line((x - space/2,y), (rel:(0,4*vspace)))
         }
         if k == "subgroup" {
+          if x + (v.len() - 1) * space > width {
+            for i in range(5) {
+              line((start.at(0),start.at(1) + vspace*i), (x,y + vspace*i))
+            }
+            y -= 10*vspace
+            // line((0,y), (rel:(0,4*vspace)), stroke:1pt)
+            x = 2*space
+            start = (0,y)
+          }
+
           for (j,n) in v.enumerate() {
             let len = n.at("len")
-            let dy-max = 0
+            let dy-max = none
             for note in n.at("notes") {
+              let (note,kind) = if type(note) == array { note } else { (note, "") }
               let dy = note * vspace
-              dy-max = calc.max(dy-max, dy)
+              dy-max = if dy-max != none { calc.max(dy-max, dy) } else  { dy }
 
-              group({
-                let center = (x,y + dy)
-                rotate(30deg, origin:center)
-                circle(center, radius:(vspace/2,vspace * 0.3), stroke:1pt, fill:if len < 1/2 { black } else { none })
-              })
+              if kind == "x" {
+                line((x - 0.12,y + dy), (rel:(0.15,0.10)))
+                line((x - 0.12,y + dy + 0.10), (rel:(0.15,-0.10)))
+              } else if kind == "xo" {
+                line((x - 0.12,y + dy), (rel:(0.15,0.10)))
+                line((x - 0.12,y + dy + 0.10), (rel:(0.15,-0.10)))
+                circle((x - 0.12,y - 0.7), radius:0.08)
+              } else {
+                group({
+                  let center = (x,y + dy)
+                  rotate(30deg, origin:center)
+                  circle(center, radius:(vspace/2,vspace * 0.3), fill:if len < 1/2 { black } else { none })
+                })
+              }
             }
-            if len < 1 { line((x - 0.12, y - 0.5), (rel:(0,dy-max + 0.5))) }
+            if len < 1 { line((x - 0.11, y + dy-max), (x - 0.11, y - 0.5)) }
 
             if len < 1/4 {
               for i in range(int(calc.log(1/len, base:2)) - 2) {
@@ -389,20 +373,19 @@
 
   if tab.len() == 0 { return res }
   for (i, c) in tab.split(regex("\s+")).enumerate() {
-    if c.starts-with("s") {
-      signature = c.slice(1).split("/").map(x => int(x))
+    if c.starts-with("sig") {
+      signature = c.slice(3).split("/").map(x => int(x))
       res.push((signature: signature))
     } else if c.starts-with("l") {
       len = 1/int(c.slice(1))
     } else {
-      if "ks".split("").slice(1,-1).map(x => x in c).filter(x => x).len() == 0 {
+      if "kshro".split("").slice(1,-1).map(x => x in c).filter(x => x).len() == 0 {
         panic("unvalid note", c)
       }
 
       subgroup.push((len:len, a:subgroup.len(), notes:c.split("").slice(1,-1).map(x => 
-        if x == "k" { 0.5 }
-        else { -1 }
-      )))
+        (k:0.5, s:2.5, h:(4.5, "x"), r:(4, "x"), o:(4.5, "xo")).at(x, default:-1))
+      ))
       sub-len += len
       measure += len
 
@@ -440,6 +423,8 @@
 
 // #rendernotes((init: "drum"), (signature:(4,4,1), bpm:120), (subgroup:((len:1/8, notes:(1,2)), (len:1/16, notes:(2,)), (len:1/8, notes:(3,)))))
 
-#let tab = "s4/4/1 l8 k l16 k l8 k"
-#parsedrumtab(tab)
+#let tab = "sig4/4/1 l8 k k k k k k k k k k k k k k k k k k"
+//#parsedrumtab(tab)
 #rendernotes(..parsedrumtab(tab))
+
+#drumtab((4,4,1), "l8 kh h sh kh")
